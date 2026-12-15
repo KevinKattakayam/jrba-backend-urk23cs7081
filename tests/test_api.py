@@ -28,3 +28,11 @@ def test_days_late():
     assert loans.days_late("2026-11-03", "2026-11-08") == 5
     assert loans.days_late("2026-11-15", "2026-11-14") == 0
     assert loans.days_late("2026-11-15", "2026-11-15") == 0
+
+
+# AI-assisted (ChatGPT), checked by me
+def test_calculate_fine():
+    assert loans.calculate_fine("2026-10-01", "2026-11-25") == 100
+    assert loans.calculate_fine("2026-11-03", "2026-11-08") == 10
+    assert loans.calculate_fine("2026-11-15", "2026-11-14") == 0
+    assert loans.calculate_fine("2026-11-15", "2026-11-15") == 0
