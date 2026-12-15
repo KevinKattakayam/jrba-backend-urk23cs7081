@@ -50,3 +50,18 @@ def test_is_overdue():
     assert loans.is_overdue("2026-12-06", None, "2026-12-06") is False
     assert loans.is_overdue("2026-12-07", None, "2026-12-06") is False
     assert loans.is_overdue("2026-11-24", "2026-11-25", "2026-12-06") is False
+
+
+# AI-assisted (ChatGPT), checked by me
+def test_member_summary():
+    records = [
+        {"due_on": "2026-11-24", "returned_on": None, "fine": 0},
+        {"due_on": "2026-12-09", "returned_on": None, "fine": 0},
+        {"due_on": "2026-11-03", "returned_on": "2026-11-08", "fine": 10},
+    ]
+
+    assert loans.member_summary(records, "2026-12-06") == {
+        "active_loans": 2,
+        "overdue_loans": 1,
+        "total_fine": 10
+    }
