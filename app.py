@@ -70,6 +70,9 @@ def get_books():
 # AI-assisted (ChatGPT), checked by me
 @app.get("/books/<int:book_id>")
 def get_book(book_id):
+    if not 1 <= book_id <= 2**63 - 1:
+        return jsonify({"error": "Book not found"}), 404
+
     books = find_books(book_id=book_id)
     if not books:
         return jsonify({"error": "Book not found"}), 404
@@ -152,6 +155,9 @@ def update_book(book_id):
     if not valid_api_key():
         return jsonify({"error": "Invalid or missing API key"}), 401
 
+    if not 1 <= book_id <= 2**63 - 1:
+        return jsonify({"error": "Book not found"}), 404
+
     if not find_books(book_id=book_id):
         return jsonify({"error": "Book not found"}), 404
 
@@ -190,6 +196,9 @@ def update_book(book_id):
 def delete_book(book_id):
     if not valid_api_key():
         return jsonify({"error": "Invalid or missing API key"}), 401
+
+    if not 1 <= book_id <= 2**63 - 1:
+        return jsonify({"error": "Book not found"}), 404
 
     conn = get_db()
     try:

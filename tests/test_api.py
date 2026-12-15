@@ -173,3 +173,14 @@ def test_borrow_oversized_id(client, field):
     response = client.post("/loans", headers=KEY, json=data)
     assert response.status_code == 400
     assert field in response.get_json()["details"]
+
+
+# AI-assisted (ChatGPT), checked by me
+@pytest.mark.parametrize("method", ["GET", "PUT", "DELETE"])
+@pytest.mark.parametrize("book_id", [2**63, 2**100])
+def test_oversized_book_url_id(client, method, book_id):
+    response = client.open(
+        f"/books/{book_id}", method=method, headers=KEY
+    )
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Book not found"}
