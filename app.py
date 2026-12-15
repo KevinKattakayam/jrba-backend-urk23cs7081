@@ -3,7 +3,6 @@ import sqlite3
 from pathlib import Path
 
 from flask import Flask, jsonify, request
-from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
 app = Flask(__name__)
 
@@ -81,9 +80,11 @@ def valid_api_key():
 
 # AI-assisted (ChatGPT), checked by me
 def read_book_json():
+    if not request.is_json:
+        return None
     try:
-        data = request.get_json()
-    except (BadRequest, UnsupportedMediaType):
+        data = app.json.loads(request.get_data())
+    except ValueError:
         return None
     return data if isinstance(data, dict) else {}
 
