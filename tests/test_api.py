@@ -42,3 +42,11 @@ def test_can_borrow():
     assert loans.can_borrow(2) is True
     assert loans.can_borrow(3) is False
     assert loans.can_borrow(4) is False
+
+
+# AI-assisted (ChatGPT), checked by me
+def test_is_overdue():
+    assert loans.is_overdue("2026-11-24", None, "2026-12-06") is True
+    assert loans.is_overdue("2026-12-06", None, "2026-12-06") is False
+    assert loans.is_overdue("2026-12-07", None, "2026-12-06") is False
+    assert loans.is_overdue("2026-11-24", "2026-11-25", "2026-12-06") is False
