@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import BadRequest, UnsupportedMediaType
 
 app = Flask(__name__)
 
@@ -71,6 +72,74 @@ def get_book(book_id):
     if not books:
         return jsonify({"error": "Book not found"}), 404
     return jsonify(books[0])
+
+
+def valid_api_key():
+    expected = os.environ.get("LIBRARY_API_KEY", "kalvi-dev-key")
+    return request.headers.get("X-API-Key") == expected
+
+
+# AI-assisted (ChatGPT), checked by me
+def read_book_json():
+    try:
+        data = request.get_json()
+    except (BadRequest, UnsupportedMediaType):
+        return None
+    return data if isinstance(data, dict) else {}
+
+
+# AI-assisted (ChatGPT), checked by me
+def validate_book(data):
+    errors = {}
+
+    for field in ("title", "author"):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            errors[field] = "Required non-empty text"
+        elif len(value.strip()) > 200:
+            errors[field] = "Must be at most 200 characters"
+
+    if data.get("category") not in ("Tamil", "Fiction", "Biography", "Science"):
+        errors["category"] = "Invalid category"
+
+    copies = data.get("copies")
+    if type(copies) is not int or not 0 <= copies <= 50:
+        errors["copies"] = "Must be an integer between 0 and 50"
+
+    return errors
+
+
+# AI-assisted (ChatGPT), checked by me
+@app.post("/books")
+def create_book():
+    if not valid_api_key():
+        return jsonify({"error": "Invalid or missing API key"}), 401
+
+    data = read_book_json()
+    if data is None:
+        return jsonify({"error": "Request body must be JSON"}), 400
+
+    errors = validate_book(data)
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
+
+    conn = get_db()
+    try:
+        cursor = conn.execute("""
+            INSERT INTO books (title, author, category, copies)
+            VALUES (?, ?, ?, ?)
+        """, (
+            data["title"].strip(),
+            data["author"].strip(),
+            data["category"],
+            data["copies"]
+        ))
+        book_id = cursor.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    return jsonify(find_books(book_id=book_id)[0]), 201
 
 
 if __name__ == "__main__":
