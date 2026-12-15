@@ -1,8 +1,11 @@
 import os
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 from flask import Flask, jsonify, request
+
+import loans
 
 app = Flask(__name__)
 
@@ -222,6 +225,87 @@ def method_not_allowed(error):
 @app.errorhandler(500)
 def internal_error(error):
     return jsonify({"error": "Internal server error"}), 500
+
+
+# AI-assisted (ChatGPT), checked by me
+@app.post("/loans")
+def borrow_book():
+    if not valid_api_key():
+        return jsonify({"error": "Invalid or missing API key"}), 401
+
+    data = read_book_json()
+    if data is None:
+        return jsonify({"error": "Request body must be JSON"}), 400
+
+    book_id = data.get("book_id")
+    member_id = data.get("member_id")
+    borrowed_on = data.get("borrowed_on", date.today().isoformat())
+
+    errors = {}
+
+    if type(book_id) is not int or not 1 <= book_id <= 2**63 - 1:
+        errors["book_id"] = "Must be a positive integer within the supported range"
+
+    if type(member_id) is not int or not 1 <= member_id <= 2**63 - 1:
+        errors["member_id"] = "Must be a positive integer within the supported range"
+
+    try:
+        if date.fromisoformat(borrowed_on).isoformat() != borrowed_on:
+            raise ValueError
+        due_on = loans.due_date(borrowed_on)
+    except (TypeError, ValueError, OverflowError):
+        errors["borrowed_on"] = "Must be a valid YYYY-MM-DD date"
+
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+
+        member = conn.execute(
+            "SELECT id FROM members WHERE id = ?", (member_id,)
+        ).fetchone()
+
+        if member is None:
+            return jsonify({"error": "Member not found"}), 404
+
+        book = conn.execute(
+            "SELECT copies FROM books WHERE id = ?", (book_id,)
+        ).fetchone()
+
+        if book is None:
+            return jsonify({"error": "Book not found"}), 404
+
+        active_copies = conn.execute(
+            "SELECT COUNT(*) FROM loans WHERE book_id = ? AND returned_on IS NULL",
+            (book_id,)
+        ).fetchone()[0]
+
+        if active_copies >= book["copies"]:
+            return jsonify({"error": "No copies available"}), 409
+
+        active_loans = conn.execute(
+            "SELECT COUNT(*) FROM loans WHERE member_id = ? AND returned_on IS NULL",
+            (member_id,)
+        ).fetchone()[0]
+
+        if not loans.can_borrow(active_loans):
+            return jsonify({"error": "Member already has 3 books on loan"}), 409
+
+        cursor = conn.execute("""
+            INSERT INTO loans (book_id, member_id, borrowed_on, due_on)
+            VALUES (?, ?, ?, ?)
+        """, (book_id, member_id, borrowed_on, due_on))
+
+        loan = conn.execute(
+            "SELECT * FROM loans WHERE id = ?", (cursor.lastrowid,)
+        ).fetchone()
+
+        conn.commit()
+        return jsonify(dict(loan)), 201
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
