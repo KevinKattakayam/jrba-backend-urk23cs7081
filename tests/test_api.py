@@ -36,3 +36,9 @@ def test_calculate_fine():
     assert loans.calculate_fine("2026-11-03", "2026-11-08") == 10
     assert loans.calculate_fine("2026-11-15", "2026-11-14") == 0
     assert loans.calculate_fine("2026-11-15", "2026-11-15") == 0
+
+
+def test_can_borrow():
+    assert loans.can_borrow(2) is True
+    assert loans.can_borrow(3) is False
+    assert loans.can_borrow(4) is False
