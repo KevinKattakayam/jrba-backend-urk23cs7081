@@ -143,6 +143,71 @@ def create_book():
     return jsonify(find_books(book_id=book_id)[0]), 201
 
 
+# AI-assisted (ChatGPT), checked by me
+@app.put("/books/<int:book_id>")
+def update_book(book_id):
+    if not valid_api_key():
+        return jsonify({"error": "Invalid or missing API key"}), 401
+
+    if not find_books(book_id=book_id):
+        return jsonify({"error": "Book not found"}), 404
+
+    data = read_book_json()
+    if data is None:
+        return jsonify({"error": "Request body must be JSON"}), 400
+
+    errors = validate_book(data)
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
+
+    conn = get_db()
+    try:
+        cursor = conn.execute("""
+            UPDATE books
+            SET title = ?, author = ?, category = ?, copies = ?
+            WHERE id = ?
+        """, (
+            data["title"].strip(),
+            data["author"].strip(),
+            data["category"],
+            data["copies"],
+            book_id
+        ))
+        conn.commit()
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Book not found"}), 404
+    finally:
+        conn.close()
+
+    return jsonify(find_books(book_id=book_id)[0])
+
+
+# AI-assisted (ChatGPT), checked by me
+@app.delete("/books/<int:book_id>")
+def delete_book(book_id):
+    if not valid_api_key():
+        return jsonify({"error": "Invalid or missing API key"}), 401
+
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM books WHERE id = ?", (book_id,)
+        )
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Book not found"}), 404
+
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return jsonify({
+            "error": "Book cannot be deleted because it has loans"
+        }), 409
+    finally:
+        conn.close()
+
+    return "", 204
+
+
 if __name__ == "__main__":
     if not os.path.exists(DB_PATH):
         init_db()
