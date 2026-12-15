@@ -105,6 +105,11 @@ def validate_book(data):
             errors[field] = "Required non-empty text"
         elif len(value.strip()) > 200:
             errors[field] = "Must be at most 200 characters"
+        else:
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                errors[field] = "Must contain valid Unicode text"
 
     if data.get("category") not in ("Tamil", "Fiction", "Biography", "Science"):
         errors["category"] = "Invalid category"
@@ -313,6 +318,124 @@ def borrow_book():
 
         conn.commit()
         return jsonify(dict(loan)), 201
+    finally:
+        conn.close()
+
+
+# AI-assisted (ChatGPT), checked by me
+@app.post("/loans/<int:loan_id>/return")
+def return_book(loan_id):
+    if not valid_api_key():
+        return jsonify({"error": "Invalid or missing API key"}), 401
+
+    if not 1 <= loan_id <= 2**63 - 1:
+        return jsonify({"error": "Loan not found"}), 404
+
+    if not request.get_data():
+        data = {}
+    else:
+        if not request.is_json:
+            return jsonify({"error": "Request body must be JSON"}), 400
+        try:
+            data = app.json.loads(request.get_data())
+        except ValueError:
+            return jsonify({"error": "Request body must be JSON"}), 400
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
+    returned_on = data.get("returned_on", date.today().isoformat())
+
+    try:
+        if date.fromisoformat(returned_on).isoformat() != returned_on:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({
+            "error": "Validation failed",
+            "details": {"returned_on": "Must be a valid YYYY-MM-DD date"}
+        }), 400
+
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+
+        loan = conn.execute(
+            "SELECT * FROM loans WHERE id = ?", (loan_id,)
+        ).fetchone()
+
+        if loan is None:
+            return jsonify({"error": "Loan not found"}), 404
+
+        if loan["returned_on"] is not None:
+            return jsonify({"error": "Loan already returned"}), 409
+
+        if returned_on < loan["borrowed_on"]:
+            return jsonify({
+                "error": "Validation failed",
+                "details": {
+                    "returned_on": "Cannot be before the borrowing date"
+                }
+            }), 400
+
+        fine = loans.calculate_fine(loan["due_on"], returned_on)
+
+        conn.execute("""
+            UPDATE loans
+            SET returned_on = ?, fine = ?
+            WHERE id = ?
+        """, (returned_on, fine, loan_id))
+
+        updated = conn.execute(
+            "SELECT * FROM loans WHERE id = ?", (loan_id,)
+        ).fetchone()
+
+        conn.commit()
+        return jsonify(dict(updated))
+    finally:
+        conn.close()
+
+
+# AI-assisted (ChatGPT), checked by me
+@app.get("/members/<int:member_id>/summary")
+def get_member_summary(member_id):
+    if not 1 <= member_id <= 2**63 - 1:
+        return jsonify({"error": "Member not found"}), 404
+
+    today = request.args.get("today", date.today().isoformat())
+
+    try:
+        if date.fromisoformat(today).isoformat() != today:
+            raise ValueError
+    except ValueError:
+        return jsonify({
+            "error": "Validation failed",
+            "details": {"today": "Must be a valid YYYY-MM-DD date"}
+        }), 400
+
+    conn = get_db()
+    try:
+        member = conn.execute(
+            "SELECT id, name FROM members WHERE id = ?", (member_id,)
+        ).fetchone()
+
+        if member is None:
+            return jsonify({"error": "Member not found"}), 404
+
+        records = conn.execute("""
+            SELECT due_on, returned_on, fine
+            FROM loans
+            WHERE member_id = ?
+        """, (member_id,)).fetchall()
+
+        summary = loans.member_summary(
+            [dict(record) for record in records], today
+        )
+
+        return jsonify({
+            "member_id": member["id"],
+            "name": member["name"],
+            **summary
+        })
     finally:
         conn.close()
 
