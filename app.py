@@ -208,6 +208,22 @@ def delete_book(book_id):
     return "", 204
 
 
+# AI-assisted (ChatGPT), checked by me
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({"error": "Not found"}), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+    return jsonify({"error": "Method not allowed"}), 405
+
+
+@app.errorhandler(500)
+def internal_error(error):
+    return jsonify({"error": "Internal server error"}), 500
+
+
 if __name__ == "__main__":
     if not os.path.exists(DB_PATH):
         init_db()
